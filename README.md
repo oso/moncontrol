@@ -113,3 +113,7 @@ Optional, `~/.config/moncontrol/config.json`:
 - `step`: brightness step when scrolling on the tray icon.
 - `tray_icon`: an icon theme name to use instead of the drawn sun.
 - `displays` keys are matched against serial number, model or connector.
+
+## License
+
+GPL-2.0-only, see [LICENSE](LICENSE).
