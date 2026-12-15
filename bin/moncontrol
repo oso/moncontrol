@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+import os
+import sys
+
+# find the package: in the source tree, or installed in ../lib/moncontrol
+here = os.path.dirname(os.path.realpath(__file__))
+for d in (os.path.join(here, ".."), os.path.join(here, "..", "lib",
+						  "moncontrol")):
+	if os.path.isfile(os.path.join(d, "moncontrol", "cli.py")):
+		sys.path.insert(0, os.path.abspath(d))
+		break
+
+from moncontrol.cli import main  # noqa: E402
+
+sys.exit(main())

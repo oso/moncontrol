@@ -1,84 +1,115 @@
 # moncontrol
 
 Control brightness, contrast and input source of external monitors over
-DDC/CI, from the command line, from waybar, or from a small popup.
+DDC/CI: a daemon with a tray icon and a slider popup, and a command line
+client suitable for key bindings.
 
-It relies on `ddcutil` and detects monitors automatically: hotplug is
-noticed through `/sys/class/drm/*/status` and monitors are re-probed when the
-set of connected outputs changes.
+## Design
+
+DDC/CI is slow: spawning `ddcutil` costs 0.3 to 1.5 s per read. The daemon
+links libddcutil directly and keeps the displays open (about 60 ms per
+read), caches every value and serves clients over a Unix socket
+(`$XDG_RUNTIME_DIR/moncontrol/socket`), so the CLI answers immediately.
+
+The daemon:
+
+- detects monitors at start-up and on hotplug (kernel DRM uevents, plus a
+  check of `/sys/class/drm/*/status`);
+- notices changes made with the monitors' own buttons: it polls the MCCS
+  "new control value" flag (VCP 0x02) every 2 s, a single cheap read, and
+  re-reads the values when it is set. Monitors lacking that flag are fully
+  re-read every 10 s. Everything is re-read every 60 s anyway;
+- coalesces writes: holding a brightness key never queues up DDC writes,
+  only the latest target value is sent;
+- serialises all DDC traffic in one thread (monitors behind the same
+  dock/MST hub fail when accessed concurrently);
+- shows a tray icon (StatusNotifierItem, displayed by waybar's `tray`
+  module) whose sun fills up with the average brightness.
+
+Tray icon: left click toggles the popup, scrolling changes the brightness
+of all monitors, right click opens a menu (brightness/contrast presets,
+input source, re-detect, quit), middle click re-reads the monitors.
 
 ## Requirements
 
-- `ddcutil` with access to `/dev/i2c-*` (the `i2c-dev` module loaded and the
-  user in the `i2c` group or equivalent)
-- Python 3, plus PyGObject/GTK 3 for the popup
-- optional: `gtk-layer-shell` so the popup docks to a screen corner
+- libddcutil >= 2.2.1 (`ddcutil` package) and access to `/dev/i2c-*`
+- Python 3; PyGObject with GTK 3, libdbusmenu-glib and pycairo for the
+  tray icon and popup
+- optional: gtk-layer-shell, so the popup docks to a screen corner
 
 ## Install
 
-    make install            # installs to ~/.local/bin/moncontrol
+    make install              # ~/.local/bin/moncontrol + ~/.local/lib/moncontrol
+    make install-service      # optional systemd user unit
+
+Start the daemon from the sway config:
+
+    exec moncontrol daemon
+
+or as a systemd user service:
+
+    systemctl --user enable --now moncontrol
 
 ## CLI
 
-    moncontrol list                     # detect monitors
-    moncontrol get                      # values of every monitor (cached)
-    moncontrol get --fresh              # read them from the monitors
-    moncontrol brightness               # print brightness
-    moncontrol brightness +5            # all monitors, relative
-    moncontrol brightness 40            # all monitors, absolute
-    moncontrol -d DP-8 brightness -10   # only one monitor
+    moncontrol list                       # monitors and their settings
+    moncontrol brightness                 # print brightness
+    moncontrol brightness +5              # all monitors, relative
+    moncontrol brightness 40              # all monitors, absolute
+    moncontrol -d DP-8 brightness -10     # a single monitor
     moncontrol contrast 70
-    moncontrol input                    # list input sources (* = active)
-    moncontrol -d U2724 input HDMI-1    # switch input (name or hex: 0x11)
-    moncontrol gui                      # toggle the popup
-    moncontrol refresh                  # force re-detection
+    moncontrol input                      # input sources (* = active)
+    moncontrol -d U2724 input HDMI-1      # switch input (or hex: 0x11)
+    moncontrol gui                        # toggle the popup
+    moncontrol refresh                    # re-detect monitors
+    moncontrol quit                       # stop the daemon
 
 `-d` accepts the index shown by `list`, the I2C bus number, the connector
-(`DP-8`), the serial number, or a substring of the model name.
-
-Values are cached in `$XDG_RUNTIME_DIR/moncontrol/state.json`, so a
-relative change does not need a slow DDC read first. Writes are coalesced:
-holding a key down does not queue dozens of DDC writes, only the latest
-value is sent. All DDC traffic is serialised, since monitors behind the
-same dock/MST hub fail when accessed concurrently.
+(`DP-8`), the serial number, the configured name, or a substring of the
+model name. `-q` silences the output of `brightness`/`contrast`.
 
 ## sway
 
-    bindsym $mod+F5 exec moncontrol brightness -5
-    bindsym $mod+F6 exec moncontrol brightness +5
+    bindsym $mod+F5 exec moncontrol brightness -5 -q
+    bindsym $mod+F6 exec moncontrol brightness +5 -q
+    bindsym $mod+F7 exec moncontrol gui
 
 ## waybar
 
-Add `"custom/moncontrol"` to a modules list, then:
+The tray icon only needs waybar's `tray` module. A text module is also
+available:
 
     "custom/moncontrol": {
         "exec": "moncontrol waybar",
         "return-type": "json",
-        "format": "{}",
         "on-click": "moncontrol gui",
-        "on-scroll-up": "moncontrol brightness +5",
-        "on-scroll-down": "moncontrol brightness -5"
+        "on-scroll-up": "moncontrol brightness +5 -q",
+        "on-scroll-down": "moncontrol brightness -5 -q"
     }
 
-The module shows the brightness (`25/35%` when monitors differ), with
-brightness, contrast and input of each monitor in the tooltip. It updates
-immediately when the CLI or the popup change something, re-reads the
-monitors every 60 s (`--interval`) to catch changes made with the OSD
-buttons, and checks for hotplug every 2 s (`--poll`). The popup closes
-when it loses focus, on Escape, or when clicking the module again.
+It shows the brightness (`25/35%` when monitors differ) and survives
+daemon restarts.
 
 ## Configuration
 
 Optional, `~/.config/moncontrol/config.json`:
 
     {
+        "step": 5,
         "gui_position": "bottom right",
+        "gui_keep_open": false,
+        "tray_icon_color": "#ffffff",
+        "tray_icon": "",
+        "tray_scroll_invert": false,
         "waybar_format": "{icon} {brightness}",
         "waybar_icons": [""],
+        "libddcutil_options": "",
         "input_names": { "0x19": "Thunderbolt", "0x1b": "USB-C" },
         "displays": {
             "CRD7GH3": { "name": "Left", "input_names": { "0x11": "Desktop" } }
         }
     }
 
-`displays` keys are matched against serial number, model or connector.
+- `step`: brightness step when scrolling on the tray icon.
+- `tray_icon`: an icon theme name to use instead of the drawn sun.
+- `displays` keys are matched against serial number, model or connector.
