@@ -214,17 +214,18 @@ class UI:
 		if not ds:
 			return ("Monitors", "detecting…" if self.state["detecting"]
 				else "No DDC/CI monitor")
+		# plain text: waybar's tray does not render markup in tooltips
 		lines = []
 		for d in ds:
 			f = d["features"]
 			b, c = pct(f.get("brightness")), pct(f.get("contrast"))
-			lines.append("<b>%s</b> (%s)\nbrightness %s, contrast %s, "
+			lines.append("%s (%s)\nbrightness %s, contrast %s, "
 				     "input %s%s" % (
-					     esc(d["name"]), esc(d["connector"]),
+					     d["name"], d["connector"],
 					     "?" if b is None else "%d%%" % b,
 					     "?" if c is None else "%d%%" % c,
-					     esc(input_label(d, d["input"])),
-					     "\n<i>%s</i>" % esc(d["error"])
+					     input_label(d, d["input"]),
+					     "\n%s" % d["error"]
 					     if d["error"] else ""))
 		return ("Monitors", "\n".join(lines))
 
