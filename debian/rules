@@ -1,0 +1,16 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_install:
+	$(MAKE) install install-service DESTDIR=$(CURDIR)/debian/moncontrol \
+		PREFIX=/usr UNITDIR=/usr/lib/systemd/user
+
+override_dh_python3:
+	dh_python3
+	dh_python3 /usr/lib/moncontrol
+
+# the daemon belongs to a graphical session: let users enable it
+override_dh_installsystemduser:
+	dh_installsystemduser --no-enable

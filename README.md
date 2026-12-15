@@ -42,6 +42,18 @@ input source, re-detect, quit), middle click re-reads the monitors.
     make install              # ~/.local/bin/moncontrol + ~/.local/lib/moncontrol
     make install-service      # optional systemd user unit
 
+or build a package, which installs into `/usr` with the systemd user unit
+in `/usr/lib/systemd/user`:
+
+    make arch                 # build/arch/moncontrol-*.pkg.tar.zst (makepkg)
+    make deb                  # build/deb/moncontrol_*_all.deb (dpkg-buildpackage)
+
+Both build from a tarball of the tracked files as they are in the working
+tree (`make dist`). The version comes from `debian/changelog`; `make arch`
+checks that `contrib/arch/PKGBUILD` has the same `pkgver`. The Debian
+package needs debhelper and dh-python, and libddcutil5 >= 2.2.1 to install
+(Debian trixie only has 2.2.0).
+
 Start the daemon from the sway config:
 
     exec moncontrol daemon
