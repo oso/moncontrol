@@ -288,8 +288,12 @@ class UI:
 
 		item(root, "Open controls…", self._toggle_popup)
 		if len(ds) > 1:
-			sub = item(root, "All monitors: brightness")
-			levels(sub, None, "brightness", None)
+			for feature in ("brightness", "contrast"):
+				if not any(feature in d["features"]
+					   for d in ds):
+					continue
+				sub = item(root, "All monitors: %s" % feature)
+				levels(sub, None, feature, None)
 		for d in ds:
 			sep(root)
 			f = d["features"]
@@ -492,23 +496,22 @@ class Popup:
 
 		if len(ds) > 1:
 			header("<b>All monitors</b>")
-			vals = [pct(d["features"].get("brightness")) or 0
-				for d in ds]
 			grid = Gtk.Grid(column_spacing=8, row_spacing=2)
-			grid.attach(Gtk.Label(label="Brightness", xalign=0),
-				    0, 0, 1, 1)
-			master = self._scale(sum(vals) / len(vals))
-			last = {"v": master.get_value()}
-
-			def on_master(scale):
-				# shift all monitors, keeping their offsets
-				delta = scale.get_value() - last["v"]
-				last["v"] = scale.get_value()
-				for (did, feat), (s, h) in self.sliders.items():
-					if feat == "brightness":
-						s.set_value(s.get_value() + delta)
-			master.connect("value-changed", on_master)
-			grid.attach(master, 1, 0, 1, 1)
+			row = 0
+			for feature in ("brightness", "contrast"):
+				vals = [pct(d["features"].get(feature))
+					for d in ds]
+				vals = [v for v in vals if v is not None]
+				if not vals:
+					continue
+				grid.attach(Gtk.Label(label=feature.capitalize(),
+						      xalign=0), 0, row, 1, 1)
+				master = self._scale(sum(vals) / len(vals))
+				master.connect("value-changed", self._on_master,
+					       feature,
+					       {"v": master.get_value()})
+				grid.attach(master, 1, row, 1, 1)
+				row += 1
 			box.pack_start(grid, False, False, 0)
 
 		for d in ds:
@@ -552,6 +555,14 @@ class Popup:
 				grid.attach(err, 0, row, 2, 1)
 			box.pack_start(grid, False, False, 0)
 		box.show_all()
+
+	def _on_master(self, scale, feature, last):
+		# shift all monitors, keeping their offsets
+		delta = scale.get_value() - last["v"]
+		last["v"] = scale.get_value()
+		for (did, feat), (s, h) in self.sliders.items():
+			if feat == feature:
+				s.set_value(s.get_value() + delta)
 
 	def _on_scale(self, scale, did, feature):
 		self.touched[(did, feature)] = GLib.get_monotonic_time() / 1e6
