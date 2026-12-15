@@ -3,7 +3,7 @@
 # Build from the source tree with "make arch".
 
 pkgname=moncontrol
-pkgver=0.1.0
+pkgver=@VERSION@
 pkgrel=1
 pkgdesc='Control brightness, contrast and input of external monitors over DDC/CI'
 arch=('any')

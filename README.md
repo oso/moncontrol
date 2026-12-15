@@ -49,10 +49,10 @@ in `/usr/lib/systemd/user`:
     make deb                  # build/deb/moncontrol_*_all.deb (dpkg-buildpackage)
 
 Both build from a tarball of the tracked files as they are in the working
-tree (`make dist`). The version comes from `debian/changelog`; `make arch`
-checks that `contrib/arch/PKGBUILD` has the same `pkgver`. The Debian
-package needs debhelper and dh-python, and libddcutil5 >= 2.2.1 to install
-(Debian trixie only has 2.2.0).
+tree (`make dist`). The version is set in the `Makefile` and substituted
+for `@VERSION@` in `contrib/arch/PKGBUILD` and `debian/changelog`. The
+Debian package needs debhelper and dh-python, and libddcutil5 >= 2.2.1 to
+install (Debian trixie only has 2.2.0).
 
 Start the daemon from the sway config:
 

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 
-# the version is taken from debian/changelog; keep contrib/arch/PKGBUILD in sync
-VERSION := $(shell head -n1 debian/changelog | cut -d'(' -f2 | cut -d')' -f1)
+# substituted for @VERSION@ in debian/changelog and contrib/arch/PKGBUILD
+# when building the packages
+VERSION = 0.1.0
 
 PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
@@ -36,25 +37,24 @@ uninstall:
 
 # source tarball of the tracked files, as they are in the working tree
 dist:
-	@test -n "$(VERSION)" || { echo "cannot read version" >&2; exit 1; }
 	mkdir -p $(BUILDDIR)
 	git ls-files -z | tar --null -T - --transform 's|^|$(DISTNAME)/|' \
 		-czf $(BUILDDIR)/$(DISTNAME).tar.gz
 
 arch: dist
-	@grep -qx 'pkgver=$(VERSION)' contrib/arch/PKGBUILD || { \
-		echo "contrib/arch/PKGBUILD: pkgver is not $(VERSION)" >&2; \
-		exit 1; }
 	rm -rf $(BUILDDIR)/arch
 	mkdir -p $(BUILDDIR)/arch
-	cp contrib/arch/PKGBUILD $(BUILDDIR)/$(DISTNAME).tar.gz \
-		$(BUILDDIR)/arch/
+	sed 's|@VERSION@|$(VERSION)|' contrib/arch/PKGBUILD \
+		> $(BUILDDIR)/arch/PKGBUILD
+	cp $(BUILDDIR)/$(DISTNAME).tar.gz $(BUILDDIR)/arch/
 	cd $(BUILDDIR)/arch && makepkg -f $(MAKEPKGFLAGS)
 
 deb: dist
 	rm -rf $(BUILDDIR)/deb
 	mkdir -p $(BUILDDIR)/deb
 	tar -xzf $(BUILDDIR)/$(DISTNAME).tar.gz -C $(BUILDDIR)/deb
+	sed -i 's|@VERSION@|$(VERSION)|' \
+		$(BUILDDIR)/deb/$(DISTNAME)/debian/changelog
 	cd $(BUILDDIR)/deb/$(DISTNAME) && dpkg-buildpackage -us -uc -b
 
 clean:
@@ -76,6 +76,7 @@ help:
 	@echo '  help            - Show this help'
 	@echo ''
 	@echo 'Variables:'
+	@echo '  VERSION         - Package version [$(VERSION)]'
 	@echo '  PREFIX          - Installation prefix [$(PREFIX)]'
 	@echo '  BINDIR          - Program directory [$(BINDIR)]'
 	@echo '  LIBDIR          - Python modules directory [$(LIBDIR)]'
