@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Command line client. Talks to the daemon over its Unix socket and only
 imports the standard library, so key bindings react immediately."""
 

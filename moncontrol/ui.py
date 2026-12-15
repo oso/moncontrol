@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Tray icon (StatusNotifierItem, as shown by waybar's tray) and slider
 popup. Everything here runs in the GLib main loop thread; state changes
 from the core are forwarded with GLib.idle_add."""

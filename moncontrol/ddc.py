@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Minimal ctypes binding to libddcutil (>= 2.2.1).
 
 libddcutil keeps display handles open, so a VCP read costs ~50-70 ms

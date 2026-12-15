@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Shared helpers: paths, configuration, naming. Standard library only, so
 that the CLI client starts fast."""
 

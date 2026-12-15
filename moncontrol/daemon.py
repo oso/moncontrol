@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """moncontrol daemon: owns the DDC/CI connections, caches monitor state,
 watches hotplug and changes made with the monitors' own buttons, and
 serves clients over a Unix socket (one JSON request/response per line).
