@@ -60,4 +60,28 @@ deb: dist
 clean:
 	rm -rf $(BUILDDIR)
 
-.PHONY: all install install-service uninstall dist arch deb clean
+help:
+	@echo 'Installation targets:'
+	@echo '  install         - Install the program, its modules and the man page'
+	@echo '  install-service - Install the systemd user unit'
+	@echo '  uninstall       - Remove everything installed by the targets above'
+	@echo ''
+	@echo 'Packaging targets:'
+	@echo '  dist            - Source tarball in $(BUILDDIR)/'
+	@echo '  arch            - Arch Linux package (makepkg) in $(BUILDDIR)/arch/'
+	@echo '  deb             - Debian package (dpkg-buildpackage) in $(BUILDDIR)/deb/'
+	@echo ''
+	@echo 'Other targets:'
+	@echo '  clean           - Remove $(BUILDDIR)/'
+	@echo '  help            - Show this help'
+	@echo ''
+	@echo 'Variables:'
+	@echo '  PREFIX          - Installation prefix [$(PREFIX)]'
+	@echo '  BINDIR          - Program directory [$(BINDIR)]'
+	@echo '  LIBDIR          - Python modules directory [$(LIBDIR)]'
+	@echo '  MANDIR          - Man page directory [$(MANDIR)]'
+	@echo '  UNITDIR         - systemd user unit directory [$(UNITDIR)]'
+	@echo '  DESTDIR         - Staging directory prepended to all paths'
+	@echo '  MAKEPKGFLAGS    - Extra flags passed to makepkg by "arch"'
+
+.PHONY: all install install-service uninstall dist arch deb clean help
