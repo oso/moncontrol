@@ -6,6 +6,7 @@ VERSION := $(shell head -n1 debian/changelog | cut -d'(' -f2 | cut -d')' -f1)
 PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
 LIBDIR ?= $(PREFIX)/lib/moncontrol
+MANDIR ?= $(PREFIX)/share/man
 UNITDIR ?= $(HOME)/.config/systemd/user
 
 PYFILES = $(wildcard moncontrol/*.py)
@@ -19,6 +20,7 @@ install:
 	install -Dm755 bin/moncontrol $(DESTDIR)$(BINDIR)/moncontrol
 	install -d $(DESTDIR)$(LIBDIR)/moncontrol
 	install -m644 $(PYFILES) $(DESTDIR)$(LIBDIR)/moncontrol/
+	install -Dm644 man/moncontrol.1 $(DESTDIR)$(MANDIR)/man1/moncontrol.1
 
 install-service:
 	install -d $(DESTDIR)$(UNITDIR)
@@ -29,6 +31,7 @@ install-service:
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/moncontrol
 	rm -rf $(DESTDIR)$(LIBDIR)
+	rm -f $(DESTDIR)$(MANDIR)/man1/moncontrol.1
 	rm -f $(DESTDIR)$(UNITDIR)/moncontrol.service
 
 # source tarball of the tracked files, as they are in the working tree

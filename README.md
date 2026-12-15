@@ -80,6 +80,8 @@ or as a systemd user service:
 (`DP-8`), the serial number, the configured name, or a substring of the
 model name. `-q` silences the output of `brightness`/`contrast`.
 
+The manual page, `man moncontrol`, describes every command and setting.
+
 ## sway
 
     bindsym $mod+F5 exec moncontrol brightness -5 -q

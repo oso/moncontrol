@@ -1,0 +1,310 @@
+.\" SPDX-License-Identifier: GPL-2.0-only
+.TH MONCONTROL 1 "December 2026" "moncontrol" "User Commands"
+.SH NAME
+moncontrol \- control external monitors over DDC/CI
+.SH SYNOPSIS
+.B moncontrol
+.RB [ \-d
+.IR display ]
+.B daemon
+.RB [ \-\-no\-tray ]
+.RB [ \-v ]
+.br
+.B moncontrol
+.RB [ \-d
+.IR display ]
+.B list
+.br
+.B moncontrol
+.RB [ \-d
+.IR display ]
+.RB { brightness | contrast }
+.RI [ value ]
+.RB [ \-q ]
+.br
+.B moncontrol
+.RB [ \-d
+.IR display ]
+.B input
+.RI [ source ]
+.br
+.B moncontrol
+.RB { gui | refresh | quit | waybar }
+.SH DESCRIPTION
+.B moncontrol
+controls the brightness, contrast and input source of external monitors
+over DDC/CI.
+It consists of a daemon, which shows a tray icon and a popup with
+sliders, and a command line client suitable for key bindings.
+.PP
+Reading a value over DDC/CI is slow.
+The daemon links libddcutil, keeps the displays open and caches every
+value, so the client answers immediately.
+The daemon detects monitors at start-up and on hotplug, notices changes
+made with the monitors' own buttons, and sends only the latest value when
+writes come faster than the monitors accept them.
+.PP
+All commands except
+.B daemon
+talk to a running daemon over a Unix socket.
+.SH OPTIONS
+.TP
+.BR \-d ", " \-\-display " \fIdisplay\fR"
+Act on the matching monitors only, instead of all of them.
+.I display
+is the index shown by
+.BR list ,
+the I2C bus number, the connector name (for instance
+.BR DP\-8 ),
+the serial number, the name set in the configuration file, or a
+substring of the model name.
+The value
+.B all
+selects all monitors.
+The option may be given before or after the command.
+.TP
+.BR \-h ", " \-\-help
+Show a help message and exit.
+.SH COMMANDS
+.TP
+.B daemon
+Run the daemon.
+Only one daemon runs per user.
+.RS
+.TP
+.B \-\-no\-tray
+Do not show the tray icon nor the popup.
+The daemon also runs without them when GTK is not available.
+.TP
+.BR \-v ", " \-\-verbose
+Log debugging messages.
+.RE
+.TP
+.B list
+List the monitors with their index, name, connector, I2C bus,
+brightness, contrast and input source.
+.TP
+.BR brightness " [\fIvalue\fR]"
+.TQ
+.BR contrast " [\fIvalue\fR]"
+Without
+.IR value ,
+print the setting of each monitor in percent.
+With
+.IR value ,
+set it: an absolute percentage such as
+.BR 40 ,
+or a relative one such as
+.B +5
+or
+.BR \-10 .
+A trailing
+.B %
+is accepted.
+The new values are printed, unless
+.BR \-q " (" \-\-quiet )
+is given.
+.TP
+.BR input " [\fIsource\fR]"
+Without
+.IR source ,
+list the input sources of each monitor, the active one marked with
+.BR * .
+With
+.IR source ,
+switch to it.
+.I source
+is a name such as
+.BR HDMI\-1 ,
+.BR DP\-1 ,
+.B USB\-C
+or one set in the configuration file, in any case, or an MCCS code in
+hexadecimal, such as
+.B 0x11
+or
+.BR 11 .
+.TP
+.B gui
+Open the popup with sliders, or close it if it is open.
+.TP
+.B refresh
+Re-detect the monitors and re-read their settings.
+.TP
+.B quit
+Stop the daemon.
+.TP
+.B waybar
+Run as a waybar custom module: print a JSON line each time the state
+changes.
+It keeps running and reconnects when the daemon restarts.
+.SH TRAY ICON
+The tray icon is a StatusNotifierItem, shown for instance by waybar's
+.B tray
+module.
+Its sun fills up with the average brightness.
+.PP
+A left click toggles the popup, scrolling changes the brightness of all
+monitors, a middle click re-reads the monitors and a right click opens a
+menu with brightness and contrast presets, input sources, re-detection
+and quit.
+.PP
+The popup closes with
+.B Escape
+or when it loses the focus.
+With gtk-layer-shell, it is docked to a corner of the screen.
+.SH CONFIGURATION
+The optional file
+.I ~/.config/moncontrol/config.json
+holds a JSON object with these keys:
+.TP
+.B step
+Brightness step in percent when scrolling on the tray icon (default 5).
+.TP
+.B gui_position
+Screen edges the popup is docked to, among
+.BR top ,
+.BR bottom ,
+.B left
+and
+.B right
+(default
+.BR "bottom right" ).
+.TP
+.B gui_keep_open
+If true, do not close the popup when it loses the focus.
+.TP
+.B tray_icon_color
+Color of the drawn tray icon (default
+.BR #ffffff ).
+.TP
+.B tray_icon
+Name of an icon from the icon theme, used instead of the drawn sun.
+.TP
+.B tray_scroll_invert
+If true, invert the scroll direction on the tray icon.
+.TP
+.B waybar_format
+Text of the waybar module, with the placeholders
+.B {icon}
+and
+.B {brightness}
+(default
+.BR "{icon} {brightness}" ).
+.TP
+.B waybar_icons
+List of icons for
+.BR {icon} ,
+picked by average brightness from the lowest to the highest.
+.TP
+.B libddcutil_options
+Options passed to libddcutil at initialisation.
+.TP
+.B input_names
+Object mapping input codes (such as
+.BR """0x1b""" )
+to names, for all monitors.
+.TP
+.B displays
+Object of per-monitor settings.
+Keys are matched against the serial number, then the model, then the
+connector.
+Each value may set
+.B name
+and
+.BR input_names .
+.PP
+Example:
+.PP
+.RS
+.nf
+{
+    "step": 5,
+    "gui_position": "top right",
+    "input_names": { "0x1b": "USB\-C" },
+    "displays": {
+        "CRD7GH3": {
+            "name": "Left",
+            "input_names": { "0x11": "Desktop" }
+        }
+    }
+}
+.fi
+.RE
+.PP
+The daemon and the waybar module read the configuration when they start.
+.SH FILES
+.TP
+.I ~/.config/moncontrol/config.json
+Configuration file
+.RB ( $XDG_CONFIG_HOME
+is honoured).
+.TP
+.I $XDG_RUNTIME_DIR/moncontrol/socket
+Socket of the daemon.
+.TP
+.I ~/.cache/moncontrol/capabilities.json
+Cache of the monitors' capabilities
+.RB ( $XDG_CACHE_HOME
+is honoured).
+.SH EXIT STATUS
+0 on success, 1 when the daemon is not running, a request fails or
+.B list
+finds no monitor, 2 on invalid arguments.
+.SH EXAMPLES
+Start the daemon from a sway configuration file:
+.PP
+.RS
+.nf
+exec moncontrol daemon
+.fi
+.RE
+.PP
+or as a systemd user service:
+.PP
+.RS
+.nf
+systemctl \-\-user enable \-\-now moncontrol
+.fi
+.RE
+.PP
+Key bindings in sway:
+.PP
+.RS
+.nf
+bindsym $mod+F5 exec moncontrol brightness \-5 \-q
+bindsym $mod+F6 exec moncontrol brightness +5 \-q
+bindsym $mod+F7 exec moncontrol gui
+.fi
+.RE
+.PP
+Switch a single monitor to its first HDMI input:
+.PP
+.RS
+.nf
+moncontrol \-d U2724 input HDMI\-1
+.fi
+.RE
+.PP
+A waybar module:
+.PP
+.RS
+.nf
+"custom/moncontrol": {
+    "exec": "moncontrol waybar",
+    "return\-type": "json",
+    "on\-click": "moncontrol gui",
+    "on\-scroll\-up": "moncontrol brightness +5 \-q",
+    "on\-scroll\-down": "moncontrol brightness \-5 \-q"
+}
+.fi
+.RE
+.SH NOTES
+The user needs read and write access to the
+.I /dev/i2c\-*
+devices of the monitors and the
+.B i2c\-dev
+kernel module must be loaded.
+The ddcutil package usually provides both, through a udev rule and a
+modules-load.d file.
+.SH SEE ALSO
+.BR ddcutil (1)
