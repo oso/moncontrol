@@ -373,6 +373,13 @@ def draw_icon(size, level, color):
 	return (size, size, bytes(out))
 
 
+def average(ds, feature):
+	"""Average percentage of a feature over the displays having it."""
+	vals = [pct(d["features"].get(feature)) for d in ds]
+	vals = [v for v in vals if v is not None]
+	return sum(vals) / len(vals) if vals else None
+
+
 class Popup:
 	"""Window with sliders, centered or anchored to screen edges."""
 
@@ -380,6 +387,7 @@ class Popup:
 		self.ui = ui
 		cfg = ui.config
 		self.sliders = {}	# (id, feature) -> (scale, handler)
+		self.masters = {}	# feature -> (scale, handler, last)
 		self.combos = {}	# id -> (combo, handler)
 		self.touched = {}	# (id, feature) -> time of last user change
 		self.structure = None
@@ -477,6 +485,15 @@ class Popup:
 			self._build(state)
 			return
 		now = GLib.get_monotonic_time() / 1e6
+		for feature, (scale, h, last) in self.masters.items():
+			if now - self.touched.get((None, feature), 0) < 1.5:
+				continue
+			v = average(ds, feature)
+			if v is not None and scale.get_value() != v:
+				scale.handler_block(h)
+				scale.set_value(v)
+				scale.handler_unblock(h)
+				last["v"] = scale.get_value()
 		for d in ds:
 			for feature, f in d["features"].items():
 				key = (d["id"], feature)
@@ -511,6 +528,7 @@ class Popup:
 		if child:
 			self.win.remove(child)
 		self.sliders.clear()
+		self.masters.clear()
 		self.combos.clear()
 		box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
 		self.win.add(box)
@@ -535,17 +553,17 @@ class Popup:
 			grid = Gtk.Grid(column_spacing=8, row_spacing=2)
 			row = 0
 			for feature in ("brightness", "contrast"):
-				vals = [pct(d["features"].get(feature))
-					for d in ds]
-				vals = [v for v in vals if v is not None]
-				if not vals:
+				v = average(ds, feature)
+				if v is None:
 					continue
 				grid.attach(Gtk.Label(label=feature.capitalize(),
 						      xalign=0), 0, row, 1, 1)
-				master = self._scale(sum(vals) / len(vals))
-				master.connect("value-changed", self._on_master,
-					       feature,
-					       {"v": master.get_value()})
+				master = self._scale(v)
+				last = {"v": master.get_value()}
+				h = master.connect("value-changed",
+						   self._on_master, feature,
+						   last)
+				self.masters[feature] = (master, h, last)
 				grid.attach(master, 1, row, 1, 1)
 				btn = Gtk.Button(label="Apply")
 				btn.set_valign(Gtk.Align.CENTER)
@@ -606,6 +624,7 @@ class Popup:
 
 	def _on_master(self, scale, feature, last):
 		# shift all monitors, keeping their offsets
+		self.touched[(None, feature)] = GLib.get_monotonic_time() / 1e6
 		delta = scale.get_value() - last["v"]
 		last["v"] = scale.get_value()
 		for (did, feat), (s, h) in self.sliders.items():
