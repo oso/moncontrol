@@ -23,7 +23,7 @@ except (ValueError, ImportError):
 
 import cairo  # noqa: E402
 
-from .common import input_label, pct  # noqa: E402
+from .common import input_label, pct, summary  # noqa: E402
 
 log = logging.getLogger("moncontrol")
 
@@ -214,20 +214,13 @@ class UI:
 		ds = self.state["displays"]
 		if not ds:
 			return ("Monitors", "detecting…" if self.state["detecting"]
-				else "No DDC/CI monitor")
+				else "No DDC/CI monitor nor backlight")
 		# plain text: waybar's tray does not render markup in tooltips
 		lines = []
 		for d in ds:
-			f = d["features"]
-			b, c = pct(f.get("brightness")), pct(f.get("contrast"))
-			lines.append("%s (%s)\nbrightness %s, contrast %s, "
-				     "input %s%s" % (
-					     d["name"], d["connector"],
-					     "?" if b is None else "%d%%" % b,
-					     "?" if c is None else "%d%%" % c,
-					     input_label(d, d["input"]),
-					     "\n%s" % d["error"]
-					     if d["error"] else ""))
+			lines.append("%s (%s)\n%s%s" % (
+				d["name"], d["connector"], summary(d),
+				"\n%s" % d["error"] if d["error"] else ""))
 		return ("Monitors", "\n".join(lines))
 
 	# ---- icon -----------------------------------------------------
@@ -493,7 +486,8 @@ class Popup:
 
 		if not ds:
 			header("detecting monitors…" if state["detecting"]
-			       else "No DDC/CI monitor detected")
+			       else "No DDC/CI monitor nor backlight "
+			       "detected")
 
 		if len(ds) > 1:
 			header("<b>All monitors</b>")

@@ -1,7 +1,7 @@
 .\" SPDX-License-Identifier: GPL-2.0-only
 .TH MONCONTROL 1 "December 2026" "moncontrol" "User Commands"
 .SH NAME
-moncontrol \- control external monitors over DDC/CI
+moncontrol \- control external monitors over DDC/CI and laptop backlights
 .SH SYNOPSIS
 .B moncontrol
 .RB [ \-d
@@ -33,7 +33,7 @@ moncontrol \- control external monitors over DDC/CI
 .SH DESCRIPTION
 .B moncontrol
 controls the brightness, contrast and input source of external monitors
-over DDC/CI.
+over DDC/CI, and the brightness of built-in laptop panels.
 It consists of a daemon, which shows a tray icon and a popup with
 sliders, and a command line client suitable for key bindings.
 .PP
@@ -43,6 +43,13 @@ value, so the client answers immediately.
 The daemon detects monitors at start-up and on hotplug, notices changes
 made with the monitors' own buttons, and sends only the latest value when
 writes come faster than the monitors accept them.
+.PP
+Built-in panels are listed with the external monitors.
+Their brightness is read from
+.I /sys/class/backlight
+and written through systemd-logind, which lets the user of the active
+session change it.
+They have no contrast nor input source.
 .PP
 All commands except
 .B daemon
@@ -55,12 +62,16 @@ Act on the matching monitors only, instead of all of them.
 is the index shown by
 .BR list ,
 the I2C bus number, the connector name (for instance
-.BR DP\-8 ),
+.B DP\-8
+or
+.BR eDP\-1 ),
 the serial number, the name set in the configuration file, or a
 substring of the model name.
 The value
 .B all
-selects all monitors.
+selects all monitors and
+.B backlight
+the built-in panels.
 The option may be given before or after the command.
 .TP
 .BR \-h ", " \-\-help
@@ -81,8 +92,9 @@ Log debugging messages.
 .RE
 .TP
 .B list
-List the monitors with their index, name, connector, I2C bus,
-brightness, contrast and input source.
+List the monitors with their index, name, connector, I2C bus (or
+.B backlight
+for a built-in panel), brightness, contrast and input source.
 .TP
 .BR brightness " [\fIvalue\fR]"
 .TQ
@@ -199,6 +211,9 @@ picked by average brightness from the lowest to the highest.
 .B libddcutil_options
 Options passed to libddcutil at initialisation.
 .TP
+.B backlight
+If false, ignore the backlight of built-in panels (default true).
+.TP
 .B input_names
 Object mapping input codes (such as
 .BR """0x1b""" )
@@ -306,5 +321,16 @@ devices of the monitors and the
 kernel module must be loaded.
 The ddcutil package usually provides both, through a udev rule and a
 modules-load.d file.
+.PP
+The backlight of a built-in panel is written through the
+.B SetBrightness
+method of systemd-logind, allowed to the user of the active local
+session, or directly when its
+.I brightness
+file is writable.
+When several backlight interfaces exist, the one of the GPU driver,
+linked to the panel's connector, is used.
+Backlights registered by the ddcci driver for external monitors are
+ignored.
 .SH SEE ALSO
 .BR ddcutil (1)

@@ -58,12 +58,17 @@ def fmt_pct(f):
 
 def describe(d, i):
 	f = d["features"]
-	return "%d: %-14s %-6s bus %-3d brightness %4s  contrast %4s  " \
-	       "input %s%s" % (i, d["name"], d["connector"] or "?", d["bus"],
-			       fmt_pct(f.get("brightness")),
-			       fmt_pct(f.get("contrast")),
-			       input_label(d, d["input"]),
-			       "  [%s]" % d["error"] if d["error"] else "")
+	if d.get("kind") == "backlight":
+		where = "backlight"
+		rest = ""
+	else:
+		where = "bus %d" % d["bus"]
+		rest = "  contrast %4s  input %s" % (
+			fmt_pct(f.get("contrast")), input_label(d, d["input"]))
+	return "%d: %-14s %-6s %-9s brightness %4s%s%s" % (
+		i, d["name"], d["connector"] or "?", where,
+		fmt_pct(f.get("brightness")), rest,
+		"  [%s]" % d["error"] if d["error"] else "")
 
 
 def selected(res, spec):
@@ -76,7 +81,7 @@ def selected(res, spec):
 def cmd_list(args):
 	res = wait_detected(request({"cmd": "state"}))
 	if not res["displays"]:
-		print("No DDC/CI capable monitor found")
+		print("No DDC/CI capable monitor nor backlight found")
 		return 1
 	shown = {d["id"] for d in common.select(res["displays"], args.display)}
 	for i, d in enumerate(res["displays"], 1):
@@ -94,7 +99,7 @@ def cmd_feature(args):
 		res = wait_detected(request({"cmd": "state"}))
 	for d in selected(res, args.display):
 		v = pct(d["features"].get(feature))
-		if args.quiet:
+		if args.quiet or (v is None and d.get("kind") == "backlight"):
 			continue
 		print("%s: %s" % (d["name"], "?" if v is None else v))
 	return 0
@@ -107,6 +112,8 @@ def cmd_input(args):
 		return 0
 	res = wait_detected(request({"cmd": "state"}))
 	for d in selected(res, args.display):
+		if d.get("kind") == "backlight":
+			continue
 		print("%s:" % d["name"])
 		for c in d["inputs"]:
 			print("  %s 0x%02x %s" % ("*" if c == d["input"] else " ",
@@ -126,7 +133,7 @@ def waybar_json(res, config):
 			"tooltip": "detecting monitors…"}
 	if not ds:
 		return {"text": "", "class": "none",
-			"tooltip": "No DDC/CI monitor"}
+			"tooltip": "No DDC/CI monitor nor backlight"}
 	vals = [pct(d["features"].get("brightness")) for d in ds]
 	vals = [v for v in vals if v is not None]
 	if not vals:
@@ -138,12 +145,9 @@ def waybar_json(res, config):
 	avg = sum(vals) / len(vals) if vals else 0
 	icons = config.get("waybar_icons", [""])
 	icon = icons[min(len(icons) - 1, int(avg * len(icons) / 101))]
-	tip = "\n".join(
-		"<b>%s</b> (%s)\nbrightness %s  contrast %s  input %s" % (
-			d["name"], d["connector"],
-			fmt_pct(d["features"].get("brightness")),
-			fmt_pct(d["features"].get("contrast")),
-			input_label(d, d["input"])) for d in ds)
+	tip = "\n".join("<b>%s</b> (%s)\n%s" % (
+		d["name"], d["connector"], common.summary(d, "  "))
+		for d in ds)
 	fmt = config.get("waybar_format", "{icon} {brightness}")
 	return {"text": fmt.format(icon=icon, brightness=btxt),
 		"tooltip": tip, "percentage": int(avg),
@@ -186,10 +190,12 @@ def main(argv=None):
 	p = argparse.ArgumentParser(
 		prog="moncontrol",
 		description="Control monitor brightness, contrast and input "
-			    "source over DDC/CI.")
+			    "source over DDC/CI, and the backlight of "
+			    "built-in panels.")
 	p.add_argument("-d", "--display", default=None,
 		       help="monitor: index, bus, connector (DP-8), serial, "
-			    "name or model substring; default all")
+			    "name, model substring or 'backlight'; "
+			    "default all")
 	common_args = argparse.ArgumentParser(add_help=False)
 	common_args.add_argument("-d", "--display", default=argparse.SUPPRESS,
 				 help="monitor selection, see above")

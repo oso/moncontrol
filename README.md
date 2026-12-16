@@ -1,8 +1,8 @@
 # moncontrol
 
 Control brightness, contrast and input source of external monitors over
-DDC/CI: a daemon with a tray icon and a slider popup, and a command line
-client suitable for key bindings.
+DDC/CI, and the backlight of laptop panels: a daemon with a tray icon and
+a slider popup, and a command line client suitable for key bindings.
 
 ## Design
 
@@ -26,6 +26,12 @@ The daemon:
 - shows a tray icon (StatusNotifierItem, displayed by waybar's `tray`
   module) whose sun fills up with the average brightness.
 
+Built-in panels (laptops) are listed alongside the external monitors,
+with their brightness only. It is read from `/sys/class/backlight` and
+written through systemd-logind (`SetBrightness`), which lets the user of
+the active session change it without a udev rule. Changes made by other
+tools or the brightness keys are noticed through backlight uevents.
+
 Tray icon: left click toggles the popup, scrolling changes the brightness
 of all monitors, right click opens a menu (brightness/contrast presets,
 input source, re-detect, quit), middle click re-reads the monitors.
@@ -33,6 +39,7 @@ input source, re-detect, quit), middle click re-reads the monitors.
 ## Requirements
 
 - libddcutil >= 2.2.1 (`ddcutil` package) and access to `/dev/i2c-*`
+- systemd-logind, for the backlight of laptop panels
 - Python 3; PyGObject with GTK 3, libdbusmenu-glib and pycairo for the
   tray icon and popup
 - optional: gtk-layer-shell, so the popup docks to a screen corner
@@ -69,6 +76,7 @@ or as a systemd user service:
     moncontrol brightness +5              # all monitors, relative
     moncontrol brightness 40              # all monitors, absolute
     moncontrol -d DP-8 brightness -10     # a single monitor
+    moncontrol -d backlight brightness 30 # the laptop panel
     moncontrol contrast 70
     moncontrol input                      # input sources (* = active)
     moncontrol -d U2724 input HDMI-1      # switch input (or hex: 0x11)
@@ -77,8 +85,9 @@ or as a systemd user service:
     moncontrol quit                       # stop the daemon
 
 `-d` accepts the index shown by `list`, the I2C bus number, the connector
-(`DP-8`), the serial number, the configured name, or a substring of the
-model name. `-q` silences the output of `brightness`/`contrast`.
+(`DP-8`, `eDP-1`), the serial number, the configured name, a substring of
+the model name, or `backlight` for the laptop panels. `-q` silences the
+output of `brightness`/`contrast`.
 
 The manual page, `man moncontrol`, describes every command and setting.
 
@@ -118,6 +127,7 @@ Optional, `~/.config/moncontrol/config.json`:
         "waybar_format": "{icon} {brightness}",
         "waybar_icons": [""],
         "libddcutil_options": "",
+        "backlight": true,
         "input_names": { "0x19": "Thunderbolt", "0x1b": "USB-C" },
         "displays": {
             "CRD7GH3": { "name": "Left", "input_names": { "0x11": "Desktop" } }
@@ -126,6 +136,7 @@ Optional, `~/.config/moncontrol/config.json`:
 
 - `step`: brightness step when scrolling on the tray icon.
 - `tray_icon`: an icon theme name to use instead of the drawn sun.
+- `backlight`: set to `false` to leave laptop panels alone.
 - `displays` keys are matched against serial number, model or connector.
 
 ## License

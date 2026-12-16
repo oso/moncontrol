@@ -84,19 +84,33 @@ def pct(f):
 
 def select(displays, spec):
 	"""Displays (dicts) matching spec: None/"all", 1-based index, bus,
-	connector, serial, configured name, or model substring."""
+	connector, serial, configured name, or model substring. "backlight"
+	selects the built-in panels."""
 	if spec is None or str(spec).lower() == "all":
 		return list(displays)
 	s = str(spec).lower()
 	res = []
 	for i, d in enumerate(displays, 1):
-		if s in (str(i), str(d["bus"]), d["id"].lower(),
+		if s == d.get("kind") or \
+		   s in (str(i), str(d.get("bus") or ""), d["id"].lower(),
 			 (d.get("connector") or "").lower(),
 			 (d.get("serial") or "").lower(),
 			 d["name"].lower()) \
 		   or s in (d.get("model") or "").lower():
 			res.append(d)
 	return res
+
+
+def summary(d, sep=", "):
+	"""Settings of a display dict: "brightness 40%, contrast 70%, input
+	HDMI-1", leaving out what the display does not have."""
+	def fmt(feature):
+		v = pct(d["features"].get(feature))
+		return "%s %s" % (feature, "?" if v is None else "%d%%" % v)
+	if d.get("kind") == "backlight":
+		return fmt("brightness")
+	return sep.join((fmt("brightness"), fmt("contrast"),
+			 "input %s" % input_label(d, d["input"])))
 
 
 def input_label(d, code):

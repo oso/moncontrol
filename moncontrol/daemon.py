@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""moncontrol daemon: owns the DDC/CI connections, caches monitor state,
-watches hotplug and changes made with the monitors' own buttons, and
-serves clients over a Unix socket (one JSON request/response per line).
+"""moncontrol daemon: owns the DDC/CI connections and the built-in panel
+backlights, caches monitor state, watches hotplug and changes made with
+the monitors' own buttons, and serves clients over a Unix socket (one
+JSON request/response per line).
 
 Threads:
   worker   - the only thread touching libddcutil (DDC is slow and monitors
-	     behind the same MST hub fail when accessed concurrently)
-  uevent   - kernel DRM hotplug notifications (netlink)
+	     behind the same MST hub fail when accessed concurrently) and
+	     the backlights
+  uevent   - kernel DRM hotplug and backlight change notifications
+	     (netlink)
   server   - Unix socket clients (CLI, waybar module)
   main     - GLib main loop running the tray icon and popup, if enabled
 """
@@ -24,6 +27,7 @@ import time
 from . import common
 from .common import (FEATURES, INPUT_NAMES, VCP_INPUT, VCP_NEW_CONTROL,
 		     compute, parse_int, select)
+from .backlight import BacklightError, backlights
 from .ddc import DDC, DDCError, caps_values
 
 log = logging.getLogger("moncontrol")
@@ -34,16 +38,24 @@ FULL_INTERVAL = 60		# full re-read anyway, belt and braces
 RETRY_INTERVAL = 10		# retry an unreachable monitor
 HOTPLUG_DELAY = 2		# let the monitor bring DDC up after hotplug
 
+ERRORS = (DDCError, BacklightError)
+
 
 class Display:
-	def __init__(self, info):
+	def __init__(self, info, kind="ddc"):
+		self.kind = kind	# "ddc" or "backlight"
 		self.bus = info.bus
 		self.mfg = info.mfg
 		self.model = info.model
 		self.serial = info.serial
 		self.connector = info.connector
-		self.id = info.serial or info.connector or "bus%d" % info.bus
-		self.dref = info.dref
+		if kind == "backlight":
+			self.id = info.serial or info.connector or info.name
+			self.dref = None
+		else:
+			self.id = info.serial or info.connector or \
+				"bus%d" % info.bus
+			self.dref = info.dref
 		self.handle = None
 		self.features = {}	# name -> {"value", "max", "target"}
 		self.input = None
@@ -72,7 +84,7 @@ class Display:
 				except ValueError:
 					pass
 		return {
-			"id": self.id, "bus": self.bus,
+			"id": self.id, "kind": self.kind, "bus": self.bus,
 			"connector": self.connector, "mfg": self.mfg,
 			"model": self.model, "serial": self.serial,
 			"name": dcfg.get("name") or self.model or self.id,
@@ -158,6 +170,10 @@ class Core:
 			ds = self._select(spec)
 			if not ds:
 				raise ValueError("no display matching '%s'" % spec)
+			ds = [d for d in ds if d.kind == "ddc"]
+			if not ds:
+				raise ValueError("no input selection on the "
+						 "selected displays")
 			todo = []
 			for d in ds:
 				code = self._resolve_input(d, source)
@@ -195,6 +211,9 @@ class Core:
 	def request_refresh(self):
 		self.jobs.put(("refresh",))
 
+	def request_backlight_refresh(self):
+		self.jobs.put(("backlight",))
+
 	def stop(self):
 		self.stopping = True
 		self.stopped.set()
@@ -205,13 +224,11 @@ class Core:
 	def run_worker(self):
 		try:
 			self.ddc = DDC(self.config.get("libddcutil_options"))
+			self.ddc.disable_verify()
 		except (OSError, DDCError) as e:
-			log.error("cannot initialise libddcutil: %s", e)
-			with self.lock:
-				self.detecting = False
-			self.changed()
-			return
-		self.ddc.disable_verify()
+			log.error("cannot initialise libddcutil, no DDC/CI: %s",
+				  e)
+			self.ddc = None
 		self._detect(redetect=False)
 		self.connectors = connected_connectors()
 		next_poll = time.monotonic() + POLL_INTERVAL
@@ -243,7 +260,7 @@ class Core:
 				log.exception("worker error")
 				time.sleep(1)
 		for d in self.displays:
-			if d.handle:
+			if d.handle and d.kind == "ddc":
 				self.ddc.close(d.handle)
 
 	def _iteration(self, kinds, inputs):
@@ -270,6 +287,13 @@ class Core:
 			for d in list(self.displays):
 				self._read_all(d)
 			self.changed()
+		elif "backlight" in kinds:
+			changed = False
+			for d in list(self.displays):
+				if d.kind == "backlight":
+					changed |= self._read_all(d)
+			if changed:
+				self.changed()
 
 	def _by_id(self, did):
 		with self.lock:
@@ -292,15 +316,12 @@ class Core:
 				return
 			for d, name, target in todo:
 				try:
-					self.ddc.set(d.handle, FEATURES[name],
-						     target)
-				except DDCError as e:
+					self._write(d, name, target)
+				except ERRORS as e:
 					log.warning("%s: %s", d.id, e)
 					try:
-						self.ddc.set(d.handle,
-							     FEATURES[name],
-							     target)
-					except DDCError:
+						self._write(d, name, target)
+					except ERRORS:
 						# give up, show the real value
 						with self.lock:
 							f = d.features[name]
@@ -310,6 +331,12 @@ class Core:
 					d.features[name]["value"] = target
 			self.changed()
 
+	def _write(self, d, feature, value):
+		if d.kind == "backlight":
+			d.handle.set(value)
+		else:
+			self.ddc.set(d.handle, FEATURES[feature], value)
+
 	def _detect(self, redetect):
 		log.info("detecting monitors")
 		with self.lock:
@@ -317,17 +344,18 @@ class Core:
 		self.changed()
 		old = {d.id: d for d in self.displays}
 		for d in self.displays:
-			if d.handle:
+			if d.handle and d.kind == "ddc":
 				self.ddc.close(d.handle)
-				d.handle = None
+			d.handle = None
 		new = []
-		try:
-			if redetect:
-				self.ddc.redetect()
-			infos = self.ddc.displays()
-		except DDCError as e:
-			log.warning("detection failed: %s", e)
-			infos = []
+		infos = []
+		if self.ddc:
+			try:
+				if redetect:
+					self.ddc.redetect()
+				infos = self.ddc.displays()
+			except DDCError as e:
+				log.warning("detection failed: %s", e)
 		for info in infos:
 			d = Display(info)
 			prev = old.get(d.id)
@@ -340,16 +368,29 @@ class Core:
 			except DDCError as e:
 				d.error = str(e)
 			new.append(d)
-		new.sort(key=lambda d: (d.connector or "", d.bus))
+		if self.config.get("backlight", True):
+			for bl in backlights():
+				d = Display(bl, kind="backlight")
+				prev = old.get(d.id)
+				if prev:
+					d.features = prev.features
+				d.handle = bl
+				new.append(d)
+		# built-in panels first
+		new.sort(key=lambda d: (d.kind != "backlight",
+					d.connector or "", d.bus or 0))
 		with self.lock:
 			self.displays = new
 		for d in new:
 			if d.handle:
 				self._read_all(d)
-				if not d.inputs:
+				if not d.inputs and d.kind == "ddc":
 					d.inputs = self._input_sources(d)
 		log.info("monitors: %s", ", ".join(
-			"%s (%s, bus %d)" % (d.model, d.connector, d.bus)
+			"%s (%s, %s)" % (d.model, d.connector,
+					 "backlight %s" % d.handle.name
+					 if d.kind == "backlight"
+					 else "bus %d" % d.bus)
 			for d in new) or "none")
 		with self.lock:
 			self.detecting = False
@@ -382,11 +423,15 @@ class Core:
 		value changed."""
 		d.last_full = d.last_try = time.monotonic()
 		vals = {}
+		inp = None
 		try:
-			for name, code in FEATURES.items():
-				vals[name] = self._read(d, code)
-			inp = self._read(d, VCP_INPUT)[0] & 0xff
-		except DDCError as e:
+			if d.kind == "backlight":
+				vals["brightness"] = d.handle.get()
+			else:
+				for name, code in FEATURES.items():
+					vals[name] = self._read(d, code)
+				inp = self._read(d, VCP_INPUT)[0] & 0xff
+		except ERRORS as e:
 			with self.lock:
 				changed = d.error != str(e)
 				d.error = str(e)
@@ -412,7 +457,7 @@ class Core:
 				changed = True
 			d.input = inp
 			d.error = None
-		if d.change_flag is None:
+		if d.change_flag is None and d.kind == "ddc":
 			d.change_flag = self._reset_change_flag(d)
 			log.info("%s: changes made on the monitor are %s", d.id,
 				 "notified (VCP 0x02)" if d.change_flag else
@@ -440,6 +485,11 @@ class Core:
 		changed = False
 		for d in list(self.displays):
 			if not d.handle:
+				continue
+			if d.kind == "backlight":
+				# a cheap sysfs read, but uevents usually tell
+				# first
+				changed |= self._read_all(d)
 				continue
 			if d.error:
 				if now - d.last_try >= RETRY_INTERVAL:
@@ -498,7 +548,8 @@ def connected_connectors():
 
 
 def uevent_thread(core):
-	"""Kernel uevents: re-detect when a DRM device reports a hotplug."""
+	"""Kernel uevents: re-detect when a DRM device reports a hotplug,
+	re-read the backlights when one of them changes."""
 	try:
 		s = socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM,
 				  15)	# NETLINK_KOBJECT_UEVENT
@@ -515,6 +566,9 @@ def uevent_thread(core):
 		if b"SUBSYSTEM=drm" in fields and b"HOTPLUG=1" in fields:
 			log.debug("drm hotplug uevent")
 			core.request_redetect(HOTPLUG_DELAY)
+		elif b"SUBSYSTEM=backlight" in fields:
+			log.debug("backlight uevent")
+			core.request_backlight_refresh()
 
 
 # ---- socket server ---------------------------------------------------
