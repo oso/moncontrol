@@ -160,10 +160,29 @@ monitors, a middle click re-reads the monitors and a right click opens a
 menu with brightness and contrast presets, input sources, re-detection
 and quit.
 .PP
-The popup closes with
+By default, the popup is a window in the middle of the screen, which can
+be moved by its title bar.
+It can instead be docked to a corner with gtk-layer-shell, see
+.B gui_position
+below; it cannot be moved then.
+.PP
+sway and i3 float the centered popup.
+Other tiling compositors may tile it unless a window rule makes it
+float: its app_id (Wayland) and class (X11) are
+.BR moncontrol .
+For instance with river:
+.PP
+.RS
+.nf
+riverctl rule\-add \-app\-id moncontrol float
+.fi
+.RE
+.PP
+Docking it to a corner avoids the question.
+.PP
+The popup closes with its close button,
 .B Escape
 or when it loses the focus.
-With gtk-layer-shell, it is docked to a corner of the screen.
 .SH CONFIGURATION
 The optional file
 .I ~/.config/moncontrol/config.json
@@ -173,14 +192,18 @@ holds a JSON object with these keys:
 Brightness step in percent when scrolling on the tray icon (default 5).
 .TP
 .B gui_position
-Screen edges the popup is docked to, among
+Where the popup is shown:
+.B center
+(the default) for the middle of the screen, or the screen edges it is
+docked to, among
 .BR top ,
 .BR bottom ,
 .B left
 and
-.B right
-(default
-.BR "bottom right" ).
+.BR right ,
+such as
+.BR "bottom right" .
+Docking needs gtk-layer-shell.
 .TP
 .B gui_keep_open
 If true, do not close the popup when it loses the focus.

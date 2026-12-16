@@ -66,6 +66,9 @@ def esc(s):
 
 class UI:
 	def __init__(self, core, config):
+		# app_id (Wayland) and class (X11) of the popup, for window
+		# rules
+		GLib.set_prgname("moncontrol")
 		if not Gtk.init_check()[0]:
 			raise ValueError("cannot open display")
 		self.core = core
@@ -371,7 +374,7 @@ def draw_icon(size, level, color):
 
 
 class Popup:
-	"""Window with sliders, anchored to a screen corner."""
+	"""Window with sliders, centered or anchored to screen edges."""
 
 	def __init__(self, ui):
 		self.ui = ui
@@ -383,17 +386,32 @@ class Popup:
 		win = self.win = Gtk.Window(title="moncontrol")
 		win.set_resizable(False)
 		win.set_border_width(12)
-		if GtkLayerShell and GtkLayerShell.is_supported():
+		# "center", or edges among top, bottom, left and right
+		edges = [e for e in cfg.get("gui_position", "center").split()
+			 if e in ("top", "bottom", "left", "right")]
+		if edges and GtkLayerShell and GtkLayerShell.is_supported():
+			# docked: a layer surface, which cannot be moved
 			GtkLayerShell.init_for_window(win)
 			GtkLayerShell.set_layer(win, GtkLayerShell.Layer.OVERLAY)
 			GtkLayerShell.set_keyboard_mode(
 				win, GtkLayerShell.KeyboardMode.ON_DEMAND)
-			for edge in cfg.get("gui_position",
-					    "bottom right").split():
-				e = getattr(GtkLayerShell.Edge, edge.upper(), None)
-				if e is not None:
-					GtkLayerShell.set_anchor(win, e, True)
-					GtkLayerShell.set_margin(win, e, 4)
+			for edge in edges:
+				e = getattr(GtkLayerShell.Edge, edge.upper())
+				GtkLayerShell.set_anchor(win, e, True)
+				GtkLayerShell.set_margin(win, e, 4)
+		else:
+			# a regular window, moved by its title bar. Not being
+			# resizable, it floats in sway and i3, which center
+			# it; other tiling compositors may need a rule.
+			bar = Gtk.HeaderBar(title="Monitors")
+			bar.set_show_close_button(True)
+			bar.set_decoration_layout(":close")
+			win.set_titlebar(bar)
+			# X11 tiling window managers float dialogs
+			win.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+			win.set_position(Gtk.WindowPosition.CENTER)
+			win.set_keep_above(True)
+			win.set_skip_taskbar_hint(True)
 		win.connect("key-press-event", self._on_key)
 		win.connect("destroy", self._on_destroy)
 		self.focused = False

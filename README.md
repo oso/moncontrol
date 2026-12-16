@@ -42,7 +42,7 @@ input source, re-detect, quit), middle click re-reads the monitors.
 - systemd-logind, for the backlight of laptop panels
 - Python 3; PyGObject with GTK 3, libdbusmenu-glib and pycairo for the
   tray icon and popup
-- optional: gtk-layer-shell, so the popup docks to a screen corner
+- optional: gtk-layer-shell, to dock the popup to a screen corner
 
 ## Install
 
@@ -119,7 +119,7 @@ Optional, `~/.config/moncontrol/config.json`:
 
     {
         "step": 5,
-        "gui_position": "bottom right",
+        "gui_position": "center",
         "gui_keep_open": false,
         "tray_icon_color": "#ffffff",
         "tray_icon": "",
@@ -135,6 +135,13 @@ Optional, `~/.config/moncontrol/config.json`:
     }
 
 - `step`: brightness step when scrolling on the tray icon.
+- `gui_position`: `center` (default), a window that can be moved by its
+  title bar, or the screen edges the popup is docked to (`top`, `bottom`,
+  `left`, `right`), e.g. `bottom right`. sway and i3 float the centered
+  window; other tiling compositors may tile it unless a rule matching the
+  app_id (Wayland) or class (X11) `moncontrol` makes it float, e.g. with
+  river `riverctl rule-add -app-id moncontrol float`. Docking it to a
+  corner avoids the question.
 - `tray_icon`: an icon theme name to use instead of the drawn sun.
 - `backlight`: set to `false` to leave laptop panels alone.
 - `displays` keys are matched against serial number, model or connector.
