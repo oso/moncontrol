@@ -37,6 +37,8 @@ FALLBACK_INTERVAL = 10		# full re-read if that flag is unsupported
 FULL_INTERVAL = 60		# full re-read anyway, belt and braces
 RETRY_INTERVAL = 10		# retry an unreachable monitor
 HOTPLUG_DELAY = 2		# let the monitor bring DDC up after hotplug
+INPUT_TRIES = 3			# input switch attempts before giving up
+INPUT_SETTLE = 0.2		# delay before reading the input back
 
 ERRORS = (DDCError, BacklightError)
 
@@ -274,13 +276,7 @@ class Core:
 		for did, code in inputs:
 			d = self._by_id(did)
 			if d and d.handle:
-				try:
-					self.ddc.set(d.handle, VCP_INPUT, code)
-					with self.lock:
-						d.input = code
-					self.changed()
-				except DDCError as e:
-					log.warning("%s: %s", d.id, e)
+				self._set_input(d, code)
 		if "apply" in kinds:
 			self._apply()
 		if "refresh" in kinds:
@@ -294,6 +290,33 @@ class Core:
 					changed |= self._read_all(d)
 			if changed:
 				self.changed()
+
+	def _set_input(self, d, code):
+		"""Switch the input of d to code, reading it back since a
+		monitor may silently drop the write."""
+		cur = None
+		for i in range(INPUT_TRIES):
+			if i and cur is not None:
+				log.info("%s: input is 0x%02x, not 0x%02x, retrying",
+					 d.id, cur, code)
+			try:
+				self.ddc.set(d.handle, VCP_INPUT, code)
+				time.sleep(INPUT_SETTLE)
+				cur = self._read(d, VCP_INPUT)[0] & 0xff
+			except DDCError as e:
+				log.warning("%s: %s", d.id, e)
+				time.sleep(INPUT_SETTLE)
+				continue
+			if cur == code:
+				break
+		else:
+			log.warning("%s: failed to switch input to 0x%02x%s", d.id,
+				    code, "" if cur is None else
+				    " (still 0x%02x)" % cur)
+		if cur is not None:
+			with self.lock:
+				d.input = cur
+			self.changed()
 
 	def _by_id(self, did):
 		with self.lock:
