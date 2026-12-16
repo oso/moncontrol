@@ -44,7 +44,11 @@ def _edid_info(path):
 		d = edid[off:off + 18]
 		if d[:3] != b"\0\0\0":
 			continue	# detailed timing
-		s = d[5:18].split(b"\n")[0].decode("ascii", "replace").strip()
+		# some panels pad with NULs or separate fields with
+		# non-ASCII bytes, e.g. "VRX73\x80LQ170N1"
+		s = d[5:18].split(b"\n")[0]
+		s = " ".join(bytes(c if 0x20 < c < 0x7f else 0x20
+				   for c in s).decode("ascii").split())
 		if d[3] == 0xfc:
 			model = s
 		elif d[3] == 0xff:
