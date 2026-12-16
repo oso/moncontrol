@@ -32,6 +32,9 @@ written through systemd-logind (`SetBrightness`), which lets the user of
 the active session change it without a udev rule. Changes made by other
 tools or the brightness keys are noticed through backlight uevents.
 
+The popup's "All monitors" sliders move every monitor by the same amount;
+their "Apply" button sets them all to the value shown.
+
 Tray icon: left click toggles the popup, scrolling changes the brightness
 of all monitors, right click opens a menu (brightness/contrast presets,
 input source, re-detect, quit), middle click re-reads the monitors.
