@@ -415,6 +415,7 @@ class Popup:
 		win.connect("key-press-event", self._on_key)
 		win.connect("destroy", self._on_destroy)
 		self.focused = False
+		self.close_timer = 0
 		self.opened = GLib.get_monotonic_time()
 		win.connect("focus-in-event", self._on_focus_in)
 		win.connect("focus-out-event", self._on_focus_out)
@@ -428,6 +429,7 @@ class Popup:
 
 	def _on_destroy(self, *a):
 		log.debug("popup: closed")
+		self._cancel_close()
 		if self.ui.popup is self:
 			self.ui.popup = None
 
@@ -438,6 +440,7 @@ class Popup:
 	def _on_focus_in(self, *a):
 		log.debug("popup: focus in")
 		self.focused = True
+		self._cancel_close()
 
 	def _on_focus_out(self, *a):
 		log.debug("popup: focus out")
@@ -445,8 +448,24 @@ class Popup:
 		# surface: ignore that
 		if GLib.get_monotonic_time() - self.opened < 500000:
 			return
-		if self.focused and not self.ui.config.get("gui_keep_open"):
-			GLib.timeout_add(150, lambda: (self.close(), False)[1])
+		if (self.focused and not self.close_timer
+		    and not self.ui.config.get("gui_keep_open")):
+			# the focus may come back right away, as with the
+			# bounce above when mapping takes longer: close only
+			# if it did not
+			self.close_timer = GLib.timeout_add(
+				300, self._close_if_unfocused)
+
+	def _cancel_close(self):
+		if self.close_timer:
+			GLib.source_remove(self.close_timer)
+			self.close_timer = 0
+
+	def _close_if_unfocused(self):
+		self.close_timer = 0
+		if not self.win.is_active():
+			self.close()
+		return False
 
 	def update(self, state):
 		ds = state["displays"]
