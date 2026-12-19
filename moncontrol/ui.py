@@ -23,6 +23,7 @@ except (ValueError, ImportError):
 
 import cairo  # noqa: E402
 
+from . import common  # noqa: E402
 from .common import input_label, pct, summary  # noqa: E402
 
 log = logging.getLogger("moncontrol")
@@ -64,11 +65,39 @@ def esc(s):
 	return GLib.markup_escape_text(str(s))
 
 
+# Messages GDK logs right before calling _exit(1) when the connection to
+# the display is lost, e.g. when the compositor goes away at logout
+DISPLAY_LOST = (
+	"Error reading events from display",
+	"Error flushing display",
+	"dispatching to Wayland display",
+	"lost its connection to the display",
+)
+
+
+def log_writer(level, fields, n_fields, data):
+	"""Exit cleanly instead of letting GDK exit with an error when the
+	display goes away: it is not a failure, the service must not be
+	restarted."""
+	ret = GLib.log_writer_default(level, fields, data)
+	if level & GLib.LogLevelFlags.LEVEL_MESSAGE:
+		msg = GLib.log_writer_format_fields(level, fields, False)
+		if any(m in msg for m in DISPLAY_LOST):
+			log.info("display connection lost, exiting")
+			try:
+				os.unlink(common.SOCKET_PATH)
+			except OSError:
+				pass
+			os._exit(0)
+	return ret
+
+
 class UI:
 	def __init__(self, core, config):
 		# app_id (Wayland) and class (X11) of the popup, for window
 		# rules
 		GLib.set_prgname("moncontrol")
+		GLib.log_set_writer_func(log_writer, None)
 		if not Gtk.init_check()[0]:
 			raise ValueError("cannot open display")
 		self.core = core
