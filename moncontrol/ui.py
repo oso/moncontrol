@@ -423,7 +423,10 @@ class Popup:
 		win.connect("key-press-event", self._on_key)
 		win.connect("destroy", self._on_destroy)
 		self.focused = False
+		self.entered = False
 		self.close_timer = 0
+		win.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK)
+		win.connect("enter-notify-event", self._on_enter)
 		self.opened = GLib.get_monotonic_time()
 		win.connect("focus-in-event", self._on_focus_in)
 		win.connect("focus-out-event", self._on_focus_out)
@@ -445,6 +448,9 @@ class Popup:
 		if ev.keyval == Gdk.KEY_Escape:
 			self.close()
 
+	def _on_enter(self, *a):
+		self.entered = True
+
 	def _on_focus_in(self, *a):
 		log.debug("popup: focus in")
 		self.focused = True
@@ -455,6 +461,11 @@ class Popup:
 		# sway bounces the focus once right after mapping a layer
 		# surface: ignore that
 		if GLib.get_monotonic_time() - self.opened < 500000:
+			return
+		# with focus following the mouse, the pointer crosses other
+		# windows on its way from the tray icon to the popup, which
+		# then loses the focus: only close once it was reached
+		if not self.entered:
 			return
 		if (self.focused and not self.close_timer
 		    and not self.ui.config.get("gui_keep_open")):
