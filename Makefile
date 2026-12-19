@@ -35,8 +35,16 @@ uninstall:
 	rm -f $(DESTDIR)$(MANDIR)/man1/moncontrol.1
 	rm -f $(DESTDIR)$(UNITDIR)/moncontrol.service
 
-# source tarball of the tracked files, as they are in the working tree
+# source tarball of the tracked files, as they are in the working tree;
+# refuse to build it while there are untracked files, which would be left
+# out of it
 dist:
+	@untracked=$$(git ls-files --others --exclude-standard); \
+	if [ -n "$$untracked" ]; then \
+		echo "error: untracked files, add them or ignore them:" >&2; \
+		echo "$$untracked" | sed 's/^/  /' >&2; \
+		exit 1; \
+	fi
 	mkdir -p $(BUILDDIR)
 	git ls-files -z | tar --null -T - --transform 's|^|$(DISTNAME)/|' \
 		-czf $(BUILDDIR)/$(DISTNAME).tar.gz
