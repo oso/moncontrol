@@ -72,6 +72,22 @@ or as a systemd user service:
 
     systemctl --user enable --now moncontrol
 
+The service is started with `graphical-session.target`, which sway does
+not activate on its own: once enabled, it is not started at the next
+login. Bind a target to it, `~/.config/systemd/user/sway-session.target`:
+
+    [Unit]
+    Description=sway session
+    BindsTo=graphical-session.target
+    Wants=graphical-session-pre.target
+    After=graphical-session-pre.target
+
+and start it from the sway config once the environment is imported, and
+stop it when sway exits:
+
+    exec "dbus-update-activation-environment --systemd WAYLAND_DISPLAY SWAYSOCK DISPLAY XDG_CURRENT_DESKTOP=sway && systemctl --user start sway-session.target"
+    exec swaymsg -t subscribe '["shutdown"]' && systemctl --user stop sway-session.target
+
 ## CLI
 
     moncontrol list                       # monitors and their settings

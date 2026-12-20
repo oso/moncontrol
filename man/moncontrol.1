@@ -311,6 +311,35 @@ systemctl \-\-user enable \-\-now moncontrol
 .fi
 .RE
 .PP
+The service is started with
+.BR graphical\-session.target ,
+which sway does not activate on its own.
+Bind a target to it,
+.IR ~/.config/systemd/user/sway\-session.target :
+.PP
+.RS
+.nf
+[Unit]
+Description=sway session
+BindsTo=graphical\-session.target
+Wants=graphical\-session\-pre.target
+After=graphical\-session\-pre.target
+.fi
+.RE
+.PP
+and start it from the sway configuration file, stopping it when sway
+exits:
+.PP
+.RS
+.nf
+exec "dbus\-update\-activation\-environment \-\-systemd WAYLAND_DISPLAY \e
+    SWAYSOCK DISPLAY XDG_CURRENT_DESKTOP=sway && \e
+    systemctl \-\-user start sway\-session.target"
+exec swaymsg \-t subscribe \(aq["shutdown"]\(aq && \e
+    systemctl \-\-user stop sway\-session.target
+.fi
+.RE
+.PP
 Key bindings in sway:
 .PP
 .RS
