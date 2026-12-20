@@ -617,7 +617,9 @@ class Popup:
 			box.pack_start(grid, False, False, 0)
 
 		for d in ds:
-			box.pack_start(Gtk.Separator(), False, False, 4)
+			if box.get_children():
+				box.pack_start(Gtk.Separator(), False, False,
+					       4)
 			header("<b>%s</b>  <small>%s</small>"
 			       % (esc(d["name"]), esc(d["connector"])))
 			grid = Gtk.Grid(column_spacing=8, row_spacing=2)
