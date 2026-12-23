@@ -584,10 +584,6 @@ class Popup:
 			       else "No DDC/CI monitor nor backlight "
 			       "detected")
 
-		# the "Apply" buttons of the master sliders, and empty
-		# columns as wide in the monitors' grids, to line up the
-		# sliders
-		buttons = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
 		if len(ds) > 1:
 			header("<b>All monitors</b>")
 			grid = Gtk.Grid(column_spacing=8, row_spacing=2)
@@ -604,15 +600,12 @@ class Popup:
 						   self._on_master, feature,
 						   last)
 				self.masters[feature] = (master, h, last)
+				master.set_tooltip_text(
+					"Double-click to set all monitors to "
+					"this %s" % feature)
+				master.connect("button-press-event",
+					       self._on_master_press, feature)
 				grid.attach(master, 1, row, 1, 1)
-				btn = Gtk.Button(label="Apply")
-				btn.set_valign(Gtk.Align.CENTER)
-				btn.set_tooltip_text("Set all monitors to this "
-						     "%s" % feature)
-				btn.connect("clicked", self._on_equalize,
-					    master, feature)
-				grid.attach(btn, 2, row, 1, 1)
-				buttons.add_widget(btn)
 				row += 1
 			box.pack_start(grid, False, False, 0)
 
@@ -623,10 +616,6 @@ class Popup:
 			header("<b>%s</b>  <small>%s</small>"
 			       % (esc(d["name"]), esc(d["connector"])))
 			grid = Gtk.Grid(column_spacing=8, row_spacing=2)
-			if len(ds) > 1:
-				pad = Gtk.Box()
-				buttons.add_widget(pad)
-				grid.attach(pad, 2, 0, 1, 1)
 			row = 0
 			for feature in ("brightness", "contrast"):
 				v = pct(d["features"].get(feature))
@@ -673,9 +662,15 @@ class Popup:
 			if feat == feature:
 				s.set_value(s.get_value() + delta)
 
-	def _on_equalize(self, button, master, feature):
-		self.ui.set_feature(None, feature,
-				    str(int(master.get_value())))
+	def _on_master_press(self, scale, ev, feature):
+		# double click: set all monitors to the value shown
+		if (ev.type == Gdk.EventType.DOUBLE_BUTTON_PRESS
+		    and ev.button == Gdk.BUTTON_PRIMARY):
+			value = round(scale.get_value())
+			for (did, feat), (s, h) in self.sliders.items():
+				if feat == feature:
+					s.set_value(value)
+		return False
 
 	def _on_scale(self, scale, did, feature):
 		self.touched[(did, feature)] = GLib.get_monotonic_time() / 1e6
