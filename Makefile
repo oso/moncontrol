@@ -2,7 +2,7 @@
 
 # substituted for @VERSION@ in debian/changelog and contrib/arch/PKGBUILD
 # when building the packages
-VERSION = 0.1.0
+VERSION = 1.0.0
 
 PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
