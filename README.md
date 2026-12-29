@@ -64,6 +64,10 @@ for `@VERSION@` in `contrib/arch/PKGBUILD` and `debian/changelog`. The
 Debian package needs debhelper and dh-python, and libddcutil5 >= 2.2.1 to
 install (Debian trixie only has 2.2.0).
 
+`make release VERSION=x.y.z` tags `HEAD` as `vx.y.z`, pushes the tag and
+creates the GitHub release with the packages attached (needs `gh`). The
+Debian package is left out when `dpkg-buildpackage` is not installed.
+
 Start the daemon from the sway config:
 
     exec moncontrol daemon
