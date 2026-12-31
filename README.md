@@ -26,6 +26,10 @@ The daemon:
 - shows a tray icon (StatusNotifierItem, displayed by waybar's `tray`
   module) whose sun fills up with the average brightness.
 
+As the daemon keeps the displays open, libddcutil holds a lock on their
+I2C buses: `ddcutil` and other programs based on it can't access the
+monitors while it runs. Stop it first with `moncontrol quit`.
+
 Built-in panels (laptops) are listed alongside the external monitors,
 with their brightness only. It is read from `/sys/class/backlight` and
 written through systemd-logind (`SetBrightness`), which lets the user of
@@ -42,10 +46,29 @@ input source, re-detect, quit), middle click re-reads the monitors.
 ## Requirements
 
 - libddcutil >= 2.2.1 (`ddcutil` package) and access to `/dev/i2c-*`
+  (see below)
 - systemd-logind, for the backlight of laptop panels
 - Python 3; PyGObject with GTK 3, libdbusmenu-glib and pycairo for the
   tray icon and popup
 - optional: gtk-layer-shell, to dock the popup to a screen corner
+
+The `ddcutil` package normally ships a udev rule giving the user of the
+active local session access to the I2C buses of the graphics cards, so
+moncontrol doesn't install one. Check it with `getfacl /dev/i2c-*`. If
+access is missing, e.g. outside of a local session, use the `i2c` group
+instead, with `/etc/udev/rules.d/60-i2c-group.rules`:
+
+    SUBSYSTEM=="i2c-dev", KERNEL=="i2c-[0-9]*", ATTRS{class}=="0x03*", GROUP="i2c", MODE="0660"
+
+then create the group, join it, reboot:
+
+    sudo groupadd -f -r i2c
+    sudo usermod -aG i2c $USER
+
+The `i2c-dev` kernel module must be loaded as well. If there is no
+`/dev/i2c-*` at all, load it at boot:
+
+    echo i2c-dev | sudo tee /etc/modules-load.d/i2c-dev.conf
 
 ## Install
 

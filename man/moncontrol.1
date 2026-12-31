@@ -378,6 +378,10 @@ devices of the monitors and the
 kernel module must be loaded.
 The ddcutil package usually provides both, through a udev rule and a
 modules-load.d file.
+The rule gives access to the user of the active local session.
+Where it does not apply, a udev rule can assign the devices to a group
+the user belongs to, usually
+.BR i2c .
 .PP
 The backlight of a built-in panel is written through the
 .B SetBrightness
